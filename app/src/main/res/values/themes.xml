@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Alva" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#FA233B</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>

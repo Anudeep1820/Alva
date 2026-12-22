@@ -1,0 +1,730 @@
+package com.alva.music.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.alva.music.AlvaApplication
+import com.alva.music.data.model.HomeSection
+import com.alva.music.data.model.NavigationItem
+import com.alva.music.data.model.RightPanelTab
+import com.alva.music.data.model.Song
+import com.alva.music.data.update.AppUpdateChecker
+import com.alva.music.data.update.AppUpdateInfo
+import com.alva.music.data.update.UpdateCheckResult
+import com.alva.music.playback.AlvaHiddenWebHost
+import com.alva.music.ui.components.CompactMiniPlayerBar
+import com.alva.music.ui.components.SidebarView
+import com.alva.music.ui.components.TopTransportBar
+import com.alva.music.ui.screens.BrowseView
+import com.alva.music.ui.screens.FullScreenPlayerView
+import com.alva.music.ui.screens.HomeView
+import com.alva.music.ui.screens.LibraryAlbumsView
+import com.alva.music.ui.screens.LibrarySongsView
+import com.alva.music.ui.screens.LyricsAndQueuePanel
+import com.alva.music.ui.screens.RadioView
+import com.alva.music.ui.screens.SearchView
+import com.alva.music.ui.theme.AlvaTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun AlvaApp(app: AlvaApplication) {
+    val player = app.playerController
+    val library = app.libraryStore
+    val ytm = app.youtubeClient
+    val scope = rememberCoroutineScope()
+
+    val currentSong by player.currentSong.collectAsState()
+    val queue by player.queue.collectAsState()
+    val currentIndex by player.currentIndex.collectAsState()
+    val isPlaying by player.isPlaying.collectAsState()
+    val isLoading by player.isLoading.collectAsState()
+    val currentTimeSec by player.currentTimeSec.collectAsState()
+    val durationSec by player.durationSec.collectAsState()
+    val isShuffle by player.isShuffle.collectAsState()
+    val repeatMode by player.repeatMode.collectAsState()
+    val volume by player.volume.collectAsState()
+    val isMuted by player.isMuted.collectAsState()
+    val lyrics by player.currentLyrics.collectAsState()
+    val isLoadingLyrics by player.isLoadingLyrics.collectAsState()
+    val activeLyricIndex by player.activeLyricIndex.collectAsState()
+    val sleepTimer by player.sleepTimer.collectAsState()
+    val qualityLabel by player.qualityLabel.collectAsState()
+
+    val favorites by library.favorites.collectAsState()
+    val recentlyPlayed by library.recentlyPlayed.collectAsState()
+    val playlists by library.playlists.collectAsState()
+    val favoritesIds = remember(favorites) { favorites.map { it.id }.toSet() }
+
+    var selection by remember { mutableStateOf<NavigationItem>(NavigationItem.Home) }
+    var searchText by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+
+    var homeSections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
+    var isLoadingHome by remember { mutableStateOf(false) }
+    var browseSections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
+    var isLoadingBrowse by remember { mutableStateOf(false) }
+    var loadingStationId by remember { mutableStateOf<String?>(null) }
+
+    var showRightPanel by remember { mutableStateOf(false) }
+    var rightPanelTab by remember { mutableStateOf(RightPanelTab.LYRICS) }
+    var showFullScreenPlayer by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun loadHome(force: Boolean) {
+        scope.launch {
+            isLoadingHome = true
+            homeSections = ytm.getHomeFeed(force)
+            isLoadingHome = false
+        }
+    }
+
+    fun loadBrowse(force: Boolean) {
+        scope.launch {
+            isLoadingBrowse = true
+            browseSections = ytm.getBrowseFeed(force)
+            isLoadingBrowse = false
+        }
+    }
+
+    fun runSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            searchResults = emptyList()
+            isSearching = false
+            return
+        }
+        scope.launch {
+            isSearching = true
+            searchResults = ytm.searchSongs(trimmed).getOrDefault(emptyList())
+            isSearching = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadHome(false)
+        loadBrowse(false)
+        launch {
+            when (val res = AppUpdateChecker.checkForUpdate(context, ytm.okHttpClient)) {
+                is UpdateCheckResult.UpdateAvailable -> availableUpdate = res.info
+                else -> Unit
+            }
+        }
+    }
+
+    LaunchedEffect(searchText) {
+        val trimmed = searchText.trim()
+        if (trimmed.isEmpty()) {
+            searchResults = emptyList()
+            isSearching = false
+            return@LaunchedEffect
+        }
+        delay(320L)
+        runSearch(trimmed)
+    }
+
+    BackHandler(enabled = showFullScreenPlayer) {
+        showFullScreenPlayer = false
+    }
+
+    val colors = AlvaTheme.colors
+
+    val detailContent: @Composable (Dp) -> Unit = { bottomPad ->
+        when (val nav = selection) {
+            NavigationItem.Home -> HomeView(
+                sections = homeSections,
+                recentlyPlayed = recentlyPlayed,
+                isLoading = isLoadingHome,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onRefresh = { loadHome(true) },
+                onPlaySong = { song, q -> player.play(song, q) },
+                onTogglePlayPause = { player.togglePlayPause() },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            NavigationItem.Browse -> BrowseView(
+                sections = browseSections,
+                isLoading = isLoadingBrowse,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onPlaySong = { song, q -> player.play(song, q) },
+                onTogglePlayPause = { player.togglePlayPause() },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            NavigationItem.Radio -> RadioView(
+                loadingStationId = loadingStationId,
+                bottomPadding = bottomPad,
+                onPlayStation = { id, query ->
+                    loadingStationId = id
+                    scope.launch {
+                        val songs = ytm.getRadioStation(query)
+                        if (songs.isNotEmpty()) {
+                            val shuffled = songs.shuffled()
+                            player.play(shuffled.first(), shuffled)
+                        }
+                        loadingStationId = null
+                    }
+                }
+            )
+            NavigationItem.Search -> SearchView(
+                query = searchText,
+                results = searchResults,
+                isSearching = isSearching,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onQueryChange = { searchText = it },
+                onSearch = { runSearch(it) },
+                onPlaySong = { song, q -> player.play(song, q) },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            NavigationItem.RecentlyAdded -> LibrarySongsView(
+                title = "Recently Added",
+                subtitle = "Songs you played recently",
+                songs = recentlyPlayed,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onPlaySong = { song, q -> player.play(song, q) },
+                onPlayAll = { list -> if (list.isNotEmpty()) player.play(list.first(), list) },
+                onShuffleAll = { list ->
+                    val s = list.shuffled()
+                    if (s.isNotEmpty()) player.play(s.first(), s)
+                },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            NavigationItem.Favorites -> LibrarySongsView(
+                title = "Favorite Songs",
+                subtitle = "Your starred collection",
+                songs = favorites,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onPlaySong = { song, q -> player.play(song, q) },
+                onPlayAll = { list -> if (list.isNotEmpty()) player.play(list.first(), list) },
+                onShuffleAll = { list ->
+                    val s = list.shuffled()
+                    if (s.isNotEmpty()) player.play(s.first(), s)
+                },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            NavigationItem.Songs -> LibrarySongsView(
+                title = "Songs",
+                subtitle = "All tracks saved & recently played",
+                songs = library.allSavedSongs(),
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onPlaySong = { song, q -> player.play(song, q) },
+                onPlayAll = { list -> if (list.isNotEmpty()) player.play(list.first(), list) },
+                onShuffleAll = { list ->
+                    val s = list.shuffled()
+                    if (s.isNotEmpty()) player.play(s.first(), s)
+                },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            NavigationItem.Albums -> LibraryAlbumsView(
+                songs = library.allSavedSongs(),
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                favoritesIds = favoritesIds,
+                playlists = playlists,
+                bottomPadding = bottomPad,
+                onPlaySong = { song, q -> player.play(song, q) },
+                onPlayNext = { player.playNext(it) },
+                onAddToQueue = { player.addToQueue(it) },
+                onToggleFavorite = { library.toggleFavorite(it) },
+                onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
+            )
+            is NavigationItem.Playlist -> {
+                val playlist = playlists.firstOrNull { it.id == nav.playlistId }
+                if (playlist != null) {
+                    LibrarySongsView(
+                        title = playlist.name,
+                        subtitle = "${playlist.songs.size} ${if (playlist.songs.size == 1) "song" else "songs"}",
+                        songs = playlist.songs,
+                        currentSong = currentSong,
+                        isPlaying = isPlaying,
+                        favoritesIds = favoritesIds,
+                        playlists = playlists,
+                        playlistId = playlist.id,
+                        bottomPadding = bottomPad,
+                        onPlaySong = { song, q -> player.play(song, q) },
+                        onPlayAll = { list -> if (list.isNotEmpty()) player.play(list.first(), list) },
+                        onShuffleAll = { list ->
+                            val s = list.shuffled()
+                            if (s.isNotEmpty()) player.play(s.first(), s)
+                        },
+                        onPlayNext = { player.playNext(it) },
+                        onAddToQueue = { player.addToQueue(it) },
+                        onToggleFavorite = { library.toggleFavorite(it) },
+                        onAddToPlaylist = { song, pid -> library.addSong(song, pid) },
+                        onRemoveFromPlaylist = { song, pid -> library.removeSong(song, pid) }
+                    )
+                }
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.windowBackground)) {
+        // Keep the YouTube IFrame WebView mounted at minimal opacity so audio plays instantly
+        // without HTTP 403 / PO-token blocks across all views (matching REFEL-macOS).
+        AlvaHiddenWebHost(
+            host = player.webPlayerHost,
+            modifier = Modifier
+                .width(240.dp)
+                .height(135.dp)
+                .alpha(0.01f)
+        )
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 720.dp
+            if (isWide) {
+                // Exact macOS NavigationSplitView 3-pane layout
+                Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                    SidebarView(
+                        selection = selection,
+                        searchText = searchText,
+                        playlists = playlists,
+                        onSelect = { selection = it },
+                        onSearchTextChange = { searchText = it },
+                        onSubmitSearch = { runSearch(searchText) },
+                        onCreatePlaylist = { name ->
+                            val created = library.createPlaylist(name)
+                            selection = NavigationItem.Playlist(created.id)
+                        },
+                        onDeletePlaylist = { id ->
+                            if (selection == NavigationItem.Playlist(id)) selection = NavigationItem.Home
+                            library.deletePlaylist(id)
+                        },
+                        modifier = Modifier.width(232.dp)
+                    )
+                    VerticalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
+
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        TopTransportBar(
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            isFavorite = currentSong?.id in favoritesIds,
+                            currentTimeSec = currentTimeSec,
+                            durationSec = durationSec,
+                            isShuffle = isShuffle,
+                            repeatMode = repeatMode,
+                            volume = volume,
+                            isMuted = isMuted,
+                            sleepTimer = sleepTimer,
+                            showRightPanel = showRightPanel,
+                            rightPanelTab = rightPanelTab,
+                            qualityLabel = qualityLabel,
+                            onToggleShuffle = { player.toggleShuffle() },
+                            onPrevious = { player.previousTrack() },
+                            onTogglePlayPause = { player.togglePlayPause() },
+                            onNext = { player.nextTrack() },
+                            onCycleRepeat = { player.cycleRepeatMode() },
+                            onSeek = { player.seekTo(it) },
+                            onVolumeChange = { player.setVolume(it) },
+                            onToggleMute = { player.toggleMute() },
+                            onToggleFavorite = { currentSong?.let { library.toggleFavorite(it) } },
+                            onSetSleepTimer = { player.setSleepTimer(it) },
+                            onToggleRightPanel = { tab ->
+                                if (showRightPanel && rightPanelTab == tab) {
+                                    showRightPanel = false
+                                } else {
+                                    rightPanelTab = tab
+                                    showRightPanel = true
+                                }
+                            },
+                            onOpenFullScreen = { showFullScreenPlayer = true }
+                        )
+
+                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                detailContent(0.dp)
+                            }
+                            AnimatedVisibility(
+                                visible = showRightPanel,
+                                enter = slideInHorizontally(initialOffsetX = { it }),
+                                exit = slideOutHorizontally(targetOffsetX = { it })
+                            ) {
+                                LyricsAndQueuePanel(
+                                    tab = rightPanelTab,
+                                    currentSong = currentSong,
+                                    lyrics = lyrics,
+                                    isLoadingLyrics = isLoadingLyrics,
+                                    activeLyricIndex = activeLyricIndex,
+                                    queue = queue,
+                                    currentIndex = currentIndex,
+                                    onSelectTab = { rightPanelTab = it },
+                                    onSeekToSec = { player.seekTo(it) },
+                                    onJumpToQueueIndex = { player.jumpToQueueIndex(it) },
+                                    onRemoveFromQueue = { player.removeFromQueue(it) }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Compact phone layout: frosted macOS sidebar drawer + compact top bar + floating LCD mini-player + bottom bar
+                val drawerState = rememberDrawerState(DrawerValue.Closed)
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            drawerContainerColor = colors.sidebarBackground,
+                            modifier = Modifier.width(268.dp)
+                        ) {
+                            SidebarView(
+                                selection = selection,
+                                searchText = searchText,
+                                playlists = playlists,
+                                onSelect = {
+                                    selection = it
+                                    scope.launch { drawerState.close() }
+                                },
+                                onSearchTextChange = { searchText = it },
+                                onSubmitSearch = {
+                                    runSearch(searchText)
+                                    scope.launch { drawerState.close() }
+                                },
+                                onCreatePlaylist = { name ->
+                                    val created = library.createPlaylist(name)
+                                    selection = NavigationItem.Playlist(created.id)
+                                    scope.launch { drawerState.close() }
+                                },
+                                onDeletePlaylist = { id ->
+                                    if (selection == NavigationItem.Playlist(id)) selection = NavigationItem.Home
+                                    library.deletePlaylist(id)
+                                }
+                            )
+                        }
+                    }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Subtle macOS-style window header
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.transportBarBackground)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "Sidebar",
+                                        tint = colors.accent
+                                    )
+                                }
+                                Text(
+                                    text = "Alva",
+                                    color = colors.primaryText,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { selection = NavigationItem.Search }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search",
+                                        tint = colors.secondaryText
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
+
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                detailContent(if (currentSong != null) 128.dp else 64.dp)
+                            }
+                        }
+
+                        // Docked frosted mini LCD player + bottom nav bar
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                        ) {
+                            currentSong?.let { song ->
+                                CompactMiniPlayerBar(
+                                    currentSong = song,
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading,
+                                    isFavorite = song.id in favoritesIds,
+                                    currentTimeSec = currentTimeSec,
+                                    durationSec = durationSec,
+                                    onTogglePlayPause = { player.togglePlayPause() },
+                                    onNext = { player.nextTrack() },
+                                    onToggleFavorite = { library.toggleFavorite(song) },
+                                    onOpenFullScreen = { showFullScreenPlayer = true }
+                                )
+                            }
+                            CompactBottomBar(
+                                selection = selection,
+                                onSelect = { selection = it }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Full-Screen Player overlay
+        AnimatedVisibility(
+            visible = showFullScreenPlayer,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 6 })
+        ) {
+            FullScreenPlayerView(
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                isLoading = isLoading,
+                isFavorite = currentSong?.id in favoritesIds,
+                currentTimeSec = currentTimeSec,
+                durationSec = durationSec,
+                isShuffle = isShuffle,
+                repeatMode = repeatMode,
+                volume = volume,
+                isMuted = isMuted,
+                qualityLabel = qualityLabel,
+                sleepTimer = sleepTimer,
+                lyrics = lyrics,
+                isLoadingLyrics = isLoadingLyrics,
+                activeLyricIndex = activeLyricIndex,
+                queue = queue,
+                currentIndex = currentIndex,
+                onClose = { showFullScreenPlayer = false },
+                onToggleShuffle = { player.toggleShuffle() },
+                onPrevious = { player.previousTrack() },
+                onTogglePlayPause = { player.togglePlayPause() },
+                onNext = { player.nextTrack() },
+                onCycleRepeat = { player.cycleRepeatMode() },
+                onSeek = { player.seekTo(it) },
+                onVolumeChange = { player.setVolume(it) },
+                onToggleMute = { player.toggleMute() },
+                onToggleFavorite = { currentSong?.let { library.toggleFavorite(it) } },
+                onSetSleepTimer = { player.setSleepTimer(it) },
+                onJumpToQueueIndex = { player.jumpToQueueIndex(it) }
+            )
+        }
+
+        // Automatic Update Available popup when a newer GitHub Release exists
+        availableUpdate?.let { update ->
+            AlertDialog(
+                onDismissRequest = { availableUpdate = null },
+                containerColor = colors.sidebarBackground,
+                title = {
+                    Text(
+                        text = "Update Available",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "${update.title}  (v${update.currentVersion} → v${update.latestVersion})",
+                            color = colors.accent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (update.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = update.releaseNotes,
+                                color = colors.secondaryText,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
+                        } else {
+                            Text(
+                                text = "A newer version of Alva is ready to install.",
+                                color = colors.secondaryText,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(update.downloadUrl)
+                                )
+                                context.startActivity(intent)
+                            }
+                            availableUpdate = null
+                        }
+                    ) {
+                        Text(
+                            text = "Update Now",
+                            color = colors.accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { availableUpdate = null }) {
+                        Text(text = "Later", color = colors.secondaryText)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactBottomBar(
+    selection: NavigationItem,
+    onSelect: (NavigationItem) -> Unit
+) {
+    val colors = AlvaTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.transportBarBackground)
+    ) {
+        HorizontalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            BottomTabItem(Icons.Rounded.Home, "Home", selection == NavigationItem.Home) { onSelect(NavigationItem.Home) }
+            BottomTabItem(Icons.Rounded.GridView, "New", selection == NavigationItem.Browse) { onSelect(NavigationItem.Browse) }
+            BottomTabItem(Icons.Rounded.Radio, "Radio", selection == NavigationItem.Radio) { onSelect(NavigationItem.Radio) }
+            BottomTabItem(
+                Icons.Rounded.LibraryMusic,
+                "Library",
+                selection == NavigationItem.Favorites || selection == NavigationItem.RecentlyAdded ||
+                    selection == NavigationItem.Songs || selection == NavigationItem.Albums ||
+                    selection is NavigationItem.Playlist
+            ) { onSelect(NavigationItem.Favorites) }
+            BottomTabItem(Icons.Rounded.Search, "Search", selection == NavigationItem.Search) { onSelect(NavigationItem.Search) }
+        }
+    }
+}
+
+@Composable
+private fun BottomTabItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = AlvaTheme.colors
+    val tint = if (selected) colors.accent else colors.secondaryText
+    Column(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
+    }
+}
