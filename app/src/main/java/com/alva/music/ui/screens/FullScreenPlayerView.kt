@@ -495,8 +495,8 @@ private fun PlayerControlsColumn(
                         onDragCancel = { dragOffsetX = 0f },
                         onDragEnd = {
                             when {
-                                dragOffsetX > 90f -> onNext()
-                                dragOffsetX < -90f -> onPrevious()
+                                dragOffsetX < -90f -> onNext()
+                                dragOffsetX > 90f -> onPrevious()
                             }
                             dragOffsetX = 0f
                         }
