@@ -67,7 +67,22 @@ class AlvaPlaybackService : Service() {
         val app = application as AlvaApplication
         val controller = app.playerController
 
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         mediaSession = MediaSession(this, "AlvaMediaSession").apply {
+            @Suppress("DEPRECATION")
+            setFlags(
+                MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                    MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+            )
+            setSessionActivity(openAppIntent)
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
                     if (!controller.isPlaying.value) controller.togglePlayPause()
@@ -321,7 +336,9 @@ class AlvaPlaybackService : Service() {
             .setMediaSession(mediaSession?.sessionToken)
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification_music)
+            .setColor(0xFFFA233B.toInt())
+            .setCategory(Notification.CATEGORY_TRANSPORT)
             .setContentTitle(song?.title ?: "Alva")
             .setContentText(song?.artist ?: "Music Player")
             .setLargeIcon(safeArt)
@@ -369,16 +386,19 @@ class AlvaPlaybackService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Alva Playback",
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Lock screen and Control Center media player controls"
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)
     }
 
     companion object {
-        private const val CHANNEL_ID = "alva_playback_channel"
+        private const val CHANNEL_ID = "alva_playback_v2"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_PLAY_PAUSE = "com.alva.music.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "com.alva.music.ACTION_NEXT"

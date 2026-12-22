@@ -218,6 +218,10 @@ class AudioPlayerController(
             _isPlaying.value = false
         } else {
             webPlayerHost.play()
+            runCatching {
+                val intent = android.content.Intent(appContext, AlvaPlaybackService::class.java)
+                androidx.core.content.ContextCompat.startForegroundService(appContext, intent)
+            }
         }
     }
 

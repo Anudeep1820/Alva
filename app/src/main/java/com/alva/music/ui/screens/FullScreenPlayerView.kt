@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,6 +71,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -118,7 +123,15 @@ fun FullScreenPlayerView(
     var showPhoneOverlayTab by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    // Consume all background taps so clicks to the left/right of the poster NEVER leak through to songs behind!
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures { }
+            }
+    ) {
         // Blurred ambient artwork backdrop
         if (currentSong != null) {
             ArtworkImage(
@@ -443,6 +456,12 @@ private fun PlayerControlsColumn(
         label = "artScale"
     )
     val maxDur = durationSec.coerceAtLeast(1.0)
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    val animatedOffsetX by animateFloatAsState(
+        targetValue = dragOffsetX,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "posterDragX"
+    )
 
     Column(
         modifier = modifier.padding(bottom = 24.dp),
@@ -456,8 +475,33 @@ private fun PlayerControlsColumn(
                 .widthIn(max = 360.dp)
                 .fillMaxWidth(0.86f)
                 .aspectRatio(1f)
+                .graphicsLayer {
+                    translationX = animatedOffsetX
+                }
                 .scale(artScale)
                 .shadow(28.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(alpha = 0.6f))
+                .pointerInput(currentSong?.id) {
+                    detectTapGestures(
+                        onTap = { onTogglePlayPause() }
+                    )
+                }
+                .pointerInput(currentSong?.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragOffsetX = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragOffsetX = (dragOffsetX + dragAmount).coerceIn(-220f, 220f)
+                        },
+                        onDragCancel = { dragOffsetX = 0f },
+                        onDragEnd = {
+                            when {
+                                dragOffsetX > 90f -> onNext()
+                                dragOffsetX < -90f -> onPrevious()
+                            }
+                            dragOffsetX = 0f
+                        }
+                    )
+                }
         )
 
         Spacer(Modifier.height(26.dp))
