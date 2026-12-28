@@ -3,12 +3,16 @@ package com.alva.music
 import android.app.Application
 import com.alva.music.data.library.LibraryStore
 import com.alva.music.data.lyrics.LyricsClient
+import com.alva.music.data.settings.AlvaSettingsStore
 import com.alva.music.data.youtube.YouTubeMusicClient
 import com.alva.music.playback.AudioPlayerController
 
 class AlvaApplication : Application() {
 
     lateinit var libraryStore: LibraryStore
+        private set
+
+    lateinit var settingsStore: AlvaSettingsStore
         private set
 
     lateinit var youtubeClient: YouTubeMusicClient
@@ -23,6 +27,7 @@ class AlvaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         libraryStore = LibraryStore(this)
+        settingsStore = AlvaSettingsStore(this)
         youtubeClient = YouTubeMusicClient()
         lyricsClient = LyricsClient(youtubeClient.okHttpClient)
         playerController = AudioPlayerController(

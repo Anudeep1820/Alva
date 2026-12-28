@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,7 +80,10 @@ import com.alva.music.ui.screens.LibrarySongsView
 import com.alva.music.ui.screens.LyricsAndQueuePanel
 import com.alva.music.ui.screens.RadioView
 import com.alva.music.ui.screens.SearchView
+import com.alva.music.ui.screens.SettingsView
 import com.alva.music.ui.theme.AlvaTheme
+import com.alva.music.ui.theme.LocalLiquidGlass
+import com.alva.music.ui.theme.liquidGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -87,8 +91,11 @@ import kotlinx.coroutines.launch
 fun AlvaApp(app: AlvaApplication) {
     val player = app.playerController
     val library = app.libraryStore
+    val settings = app.settingsStore
     val ytm = app.youtubeClient
     val scope = rememberCoroutineScope()
+
+    val liquidGlassConfig by settings.liquidGlass.collectAsState()
 
     val currentSong by player.currentSong.collectAsState()
     val queue by player.queue.collectAsState()
@@ -127,8 +134,11 @@ fun AlvaApp(app: AlvaApplication) {
     var rightPanelTab by remember { mutableStateOf(RightPanelTab.LYRICS) }
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val installedVersion = remember { AppUpdateChecker.getInstalledVersion(context) }
 
     fun loadHome(force: Boolean) {
         scope.launch {
@@ -327,6 +337,37 @@ fun AlvaApp(app: AlvaApplication) {
                 onToggleFavorite = { library.toggleFavorite(it) },
                 onAddToPlaylist = { song, pid -> library.addSong(song, pid) }
             )
+            NavigationItem.Settings -> SettingsView(
+                config = liquidGlassConfig,
+                installedVersion = installedVersion,
+                isCheckingUpdate = isCheckingUpdate,
+                updateStatusMessage = updateStatusMessage,
+                bottomPadding = bottomPad,
+                onToggleEnabled = { settings.setEnabled(it) },
+                onIntensityChange = { settings.setIntensity(it) },
+                onBorderGlowChange = { settings.setBorderGlow(it) },
+                onTintChange = { settings.setTint(it) },
+                onResetDefaults = { settings.resetDefaults() },
+                onCheckForUpdate = {
+                    scope.launch {
+                        isCheckingUpdate = true
+                        updateStatusMessage = "Checking GitHub Releases…"
+                        when (val res = AppUpdateChecker.checkForUpdate(context, ytm.okHttpClient)) {
+                            is UpdateCheckResult.UpdateAvailable -> {
+                                availableUpdate = res.info
+                                updateStatusMessage = "Update available: v${res.info.latestVersion}"
+                            }
+                            is UpdateCheckResult.UpToDate -> {
+                                updateStatusMessage = "You're up to date (v${res.currentVersion})"
+                            }
+                            is UpdateCheckResult.Error -> {
+                                updateStatusMessage = "Could not check: ${res.message}"
+                            }
+                        }
+                        isCheckingUpdate = false
+                    }
+                }
+            )
             is NavigationItem.Playlist -> {
                 val playlist = playlists.firstOrNull { it.id == nav.playlistId }
                 if (playlist != null) {
@@ -357,6 +398,7 @@ fun AlvaApp(app: AlvaApplication) {
         }
     }
 
+    CompositionLocalProvider(LocalLiquidGlass provides liquidGlassConfig) {
     Box(modifier = Modifier.fillMaxSize().background(colors.windowBackground)) {
         // Keep the YouTube IFrame WebView mounted at minimal opacity so audio plays instantly
         // without HTTP 403 / PO-token blocks across all views (matching REFEL-macOS).
@@ -664,6 +706,7 @@ fun AlvaApp(app: AlvaApplication) {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -675,7 +718,11 @@ private fun CompactBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.transportBarBackground)
+            .liquidGlass(
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                fallbackColor = colors.transportBarBackground,
+                borderWidth = 0.5.dp
+            )
     ) {
         HorizontalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
         Row(

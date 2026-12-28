@@ -122,6 +122,7 @@ sealed class NavigationItem(val id: String, val title: String) {
     data object Favorites : NavigationItem("favorites", "Favorite Songs")
     data object Songs : NavigationItem("songs", "Songs")
     data object Albums : NavigationItem("albums", "Albums")
+    data object Settings : NavigationItem("settings", "Settings")
     data class Playlist(val playlistId: String) : NavigationItem("playlist-$playlistId", "Playlist")
 }
 

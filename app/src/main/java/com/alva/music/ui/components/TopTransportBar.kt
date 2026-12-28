@@ -68,6 +68,7 @@ import com.alva.music.data.model.RightPanelTab
 import com.alva.music.data.model.SleepTimerOption
 import com.alva.music.data.model.Song
 import com.alva.music.ui.theme.AlvaTheme
+import com.alva.music.ui.theme.liquidGlass
 
 /**
  * Iconic Apple Music macOS unified top transport bar (used on wide/tablet/landscape screens).
@@ -311,9 +312,10 @@ private fun TransportLcdDisplay(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(colors.lcdBackground)
-            .border(0.75.dp, colors.subtleDivider, RoundedCornerShape(7.dp))
+            .liquidGlass(
+                shape = RoundedCornerShape(8.dp),
+                fallbackColor = colors.lcdBackground
+            )
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
     ) {
         if (currentSong != null) {
@@ -457,10 +459,11 @@ fun CompactMiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = Color.Black.copy(alpha = 0.35f))
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.lcdBackground.copy(alpha = 0.96f))
-            .border(0.75.dp, colors.subtleDivider, RoundedCornerShape(14.dp))
+            .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(alpha = 0.35f))
+            .liquidGlass(
+                shape = RoundedCornerShape(16.dp),
+                fallbackColor = colors.lcdBackground.copy(alpha = 0.96f)
+            )
             .clickable(onClick = onOpenFullScreen)
     ) {
         Row(

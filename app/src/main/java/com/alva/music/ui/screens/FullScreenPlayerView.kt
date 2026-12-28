@@ -85,6 +85,7 @@ import com.alva.music.data.model.SongLyrics
 import com.alva.music.data.model.formatTimeSeconds
 import com.alva.music.ui.components.ArtworkImage
 import com.alva.music.ui.theme.AlvaAccent
+import com.alva.music.ui.theme.liquidGlass
 
 @Composable
 fun FullScreenPlayerView(
@@ -173,8 +174,11 @@ fun FullScreenPlayerView(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .liquidGlass(
+                            shape = CircleShape,
+                            fallbackColor = Color.White.copy(alpha = 0.14f),
+                            darkOverlay = true
+                        )
                         .clickable(onClick = onClose)
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -200,10 +204,11 @@ fun FullScreenPlayerView(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (sleepTimer != SleepTimerOption.Off) AlvaAccent.copy(alpha = 0.7f)
-                                else Color.White.copy(alpha = 0.14f)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                fallbackColor = if (sleepTimer != SleepTimerOption.Off) AlvaAccent.copy(alpha = 0.7f)
+                                else Color.White.copy(alpha = 0.14f),
+                                darkOverlay = true
                             )
                             .clickable { showSleepMenu = true },
                         contentAlignment = Alignment.Center
@@ -355,8 +360,11 @@ fun FullScreenPlayerView(
                     modifier = Modifier
                         .widthIn(max = 300.dp)
                         .fillMaxWidth(0.84f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF242428))
+                        .liquidGlass(
+                            shape = RoundedCornerShape(20.dp),
+                            fallbackColor = Color(0xFF242428),
+                            darkOverlay = true
+                        )
                         .clickable(enabled = false) {}
                         .padding(vertical = 16.dp)
                 ) {
@@ -412,8 +420,12 @@ private fun PillTabButton(
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(CircleShape)
-            .background(if (active) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f))
+            .liquidGlass(
+                shape = CircleShape,
+                fallbackColor = if (active) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
+                darkOverlay = true
+            )
+            .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

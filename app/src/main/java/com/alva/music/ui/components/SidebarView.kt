@@ -33,10 +33,12 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -305,7 +307,16 @@ fun SidebarView(
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
+            HorizontalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
+            Spacer(Modifier.height(10.dp))
+            SidebarRow(
+                icon = Icons.Rounded.Settings,
+                label = "Settings",
+                isSelected = selection == NavigationItem.Settings,
+                onClick = { onSelect(NavigationItem.Settings) }
+            )
+            Spacer(Modifier.height(16.dp))
         }
     }
 
