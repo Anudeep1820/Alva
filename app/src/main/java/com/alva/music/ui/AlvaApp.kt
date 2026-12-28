@@ -92,10 +92,12 @@ fun AlvaApp(app: AlvaApplication) {
     val player = app.playerController
     val library = app.libraryStore
     val settings = app.settingsStore
+    val enhancer = app.audioEnhancer
     val ytm = app.youtubeClient
     val scope = rememberCoroutineScope()
 
     val liquidGlassConfig by settings.liquidGlass.collectAsState()
+    val soundProfile by settings.soundProfile.collectAsState()
 
     val currentSong by player.currentSong.collectAsState()
     val queue by player.queue.collectAsState()
@@ -339,6 +341,7 @@ fun AlvaApp(app: AlvaApplication) {
             )
             NavigationItem.Settings -> SettingsView(
                 config = liquidGlassConfig,
+                soundProfile = soundProfile,
                 installedVersion = installedVersion,
                 isCheckingUpdate = isCheckingUpdate,
                 updateStatusMessage = updateStatusMessage,
@@ -347,6 +350,13 @@ fun AlvaApp(app: AlvaApplication) {
                 onIntensityChange = { settings.setIntensity(it) },
                 onBorderGlowChange = { settings.setBorderGlow(it) },
                 onTintChange = { settings.setTint(it) },
+                onSoundProfileChange = { profile ->
+                    settings.setSoundProfile(profile)
+                    enhancer.applyProfile(profile)
+                },
+                onOpenSystemDolby = {
+                    com.alva.music.playback.AudioEnhancerController.openSystemDolbyPanel(context)
+                },
                 onResetDefaults = { settings.resetDefaults() },
                 onCheckForUpdate = {
                     scope.launch {

@@ -5,6 +5,7 @@ import com.alva.music.data.library.LibraryStore
 import com.alva.music.data.lyrics.LyricsClient
 import com.alva.music.data.settings.AlvaSettingsStore
 import com.alva.music.data.youtube.YouTubeMusicClient
+import com.alva.music.playback.AudioEnhancerController
 import com.alva.music.playback.AudioPlayerController
 
 class AlvaApplication : Application() {
@@ -13,6 +14,9 @@ class AlvaApplication : Application() {
         private set
 
     lateinit var settingsStore: AlvaSettingsStore
+        private set
+
+    lateinit var audioEnhancer: AudioEnhancerController
         private set
 
     lateinit var youtubeClient: YouTubeMusicClient
@@ -28,6 +32,9 @@ class AlvaApplication : Application() {
         super.onCreate()
         libraryStore = LibraryStore(this)
         settingsStore = AlvaSettingsStore(this)
+        audioEnhancer = AudioEnhancerController().apply {
+            applyProfile(settingsStore.soundProfile.value)
+        }
         youtubeClient = YouTubeMusicClient()
         lyricsClient = LyricsClient(youtubeClient.okHttpClient)
         playerController = AudioPlayerController(

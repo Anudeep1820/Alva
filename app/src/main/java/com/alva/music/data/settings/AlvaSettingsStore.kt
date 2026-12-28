@@ -18,6 +18,43 @@ enum class GlassTint(val id: String, val label: String) {
     }
 }
 
+enum class SoundProfile(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val bassStrength: Int,
+    val virtualizerStrength: Int
+) {
+    BALANCED("balanced", "Balanced", "Original stereo output", 0, 0),
+    DOLBY_WIDE("dolby_wide", "Spatial Wide", "Dolby-style wide stage & warmth", 380, 720),
+    BASS_BOOST("bass_boost", "Deep Bass", "Rich low-end punch", 650, 220),
+    VOCAL_CLARITY("vocal", "Vocal Clarity", "Crisp mids & clear lyrics", 120, 320),
+    TREBLE_AIR("air", "Bright Air", "Extra sparkle & detail", 180, 480);
+
+    fun bandLevelsDb(bandCount: Int): List<Float> {
+        if (bandCount <= 0) return emptyList()
+        val fiveBand = when (this) {
+            BALANCED -> listOf(0f, 0f, 0f, 0f, 0f)
+            DOLBY_WIDE -> listOf(3.5f, 1.5f, 0.5f, 2.5f, 4.0f)
+            BASS_BOOST -> listOf(5.5f, 3.5f, 0.5f, 0.0f, 1.0f)
+            VOCAL_CLARITY -> listOf(-1.0f, 1.0f, 4.0f, 3.0f, 1.0f)
+            TREBLE_AIR -> listOf(0.5f, 0.5f, 1.5f, 3.5f, 5.0f)
+        }
+        if (bandCount == 5) return fiveBand
+        return List(bandCount) { i ->
+            val pos = (i.toFloat() / (bandCount - 1).coerceAtLeast(1)) * 4f
+            val lo = pos.toInt().coerceIn(0, 4)
+            val hi = (lo + 1).coerceIn(0, 4)
+            val frac = pos - lo
+            fiveBand[lo] + (fiveBand[hi] - fiveBand[lo]) * frac
+        }
+    }
+
+    companion object {
+        fun fromId(id: String?): SoundProfile = entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
 data class LiquidGlassConfig(
     val enabled: Boolean = true,
     val intensity: Float = 0.65f,
@@ -31,6 +68,9 @@ class AlvaSettingsStore(context: Context) {
 
     private val _liquidGlass = MutableStateFlow(LiquidGlassConfig())
     val liquidGlass: StateFlow<LiquidGlassConfig> = _liquidGlass.asStateFlow()
+
+    private val _soundProfile = MutableStateFlow(SoundProfile.BALANCED)
+    val soundProfile: StateFlow<SoundProfile> = _soundProfile.asStateFlow()
 
     init {
         load()
@@ -50,6 +90,11 @@ class AlvaSettingsStore(context: Context) {
 
     fun setTint(tint: GlassTint) {
         update { it.copy(tint = tint) }
+    }
+
+    fun setSoundProfile(profile: SoundProfile) {
+        _soundProfile.value = profile
+        save()
     }
 
     fun resetDefaults() {
@@ -72,6 +117,7 @@ class AlvaSettingsStore(context: Context) {
                 borderGlow = json.optDouble("borderGlow", 0.70).toFloat().coerceIn(0f, 1f),
                 tint = GlassTint.fromId(json.optString("tint"))
             )
+            _soundProfile.value = SoundProfile.fromId(json.optString("soundProfile"))
         }
     }
 
@@ -83,6 +129,7 @@ class AlvaSettingsStore(context: Context) {
                 put("intensity", c.intensity.toDouble())
                 put("borderGlow", c.borderGlow.toDouble())
                 put("tint", c.tint.id)
+                put("soundProfile", _soundProfile.value.id)
             }
             val tmp = File(storageFile.parentFile, "alva_settings.json.tmp")
             tmp.writeText(json.toString())

@@ -23,7 +23,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alva.music.data.settings.GlassTint
 import com.alva.music.data.settings.LiquidGlassConfig
+import com.alva.music.data.settings.SoundProfile
 import com.alva.music.ui.theme.AlvaTheme
 import com.alva.music.ui.theme.glassTintColor
 import com.alva.music.ui.theme.liquidGlass
@@ -52,6 +55,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsView(
     config: LiquidGlassConfig,
+    soundProfile: SoundProfile,
     installedVersion: String,
     isCheckingUpdate: Boolean,
     updateStatusMessage: String?,
@@ -60,6 +64,8 @@ fun SettingsView(
     onIntensityChange: (Float) -> Unit,
     onBorderGlowChange: (Float) -> Unit,
     onTintChange: (GlassTint) -> Unit,
+    onSoundProfileChange: (SoundProfile) -> Unit,
+    onOpenSystemDolby: () -> Unit,
     onResetDefaults: () -> Unit,
     onCheckForUpdate: () -> Unit,
     modifier: Modifier = Modifier
@@ -349,6 +355,129 @@ fun SettingsView(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
+                }
+            }
+        }
+
+        // Sound & Dolby Audio card
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(shape = RoundedCornerShape(16.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SurroundSound,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sound & Dolby Audio",
+                            color = colors.primaryText,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Stereo • Adaptive HQ (YouTube IFrame)",
+                            color = colors.secondaryText,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                // Device Dolby Atmos / Sound Effects shortcut
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft)
+                        .border(0.75.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenSystemDolby)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Open System Dolby Atmos / EQ",
+                            color = colors.primaryText,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Use your phone's built-in Dolby Atmos & Spatial Audio",
+                            color = colors.secondaryText,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
+
+                Text(
+                    text = "Tuning Profile",
+                    color = colors.primaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoundProfile.entries.forEach { profile ->
+                        val selected = soundProfile == profile
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) colors.accentSoft
+                                    else colors.primaryText.copy(alpha = 0.04f)
+                                )
+                                .border(
+                                    width = if (selected) 1.25.dp else 0.75.dp,
+                                    color = if (selected) colors.accent else colors.subtleDivider,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onSoundProfileChange(profile) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile.label,
+                                    color = if (selected) colors.accent else colors.primaryText,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                                Text(
+                                    text = profile.subtitle,
+                                    color = colors.secondaryText,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accent)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
