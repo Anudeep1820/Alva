@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -55,7 +58,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -725,6 +731,77 @@ private fun CompactBottomBar(
     onSelect: (NavigationItem) -> Unit
 ) {
     val colors = AlvaTheme.colors
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
+    data class TabSpec(val icon: ImageVector, val label: String, val target: NavigationItem)
+    val tabs = remember {
+        listOf(
+            TabSpec(Icons.Rounded.Home, "Home", NavigationItem.Home),
+            TabSpec(Icons.Rounded.GridView, "New", NavigationItem.Browse),
+            TabSpec(Icons.Rounded.Radio, "Radio", NavigationItem.Radio),
+            TabSpec(Icons.Rounded.LibraryMusic, "Library", NavigationItem.Favorites),
+            TabSpec(Icons.Rounded.Search, "Search", NavigationItem.Search)
+        )
+    }
+
+    val selectedIndex = when (selection) {
+        NavigationItem.Home -> 0
+        NavigationItem.Browse -> 1
+        NavigationItem.Radio -> 2
+        NavigationItem.Favorites,
+        NavigationItem.RecentlyAdded,
+        NavigationItem.Songs,
+        NavigationItem.Albums,
+        is NavigationItem.Playlist -> 3
+        NavigationItem.Search -> 4
+        NavigationItem.Settings -> -1
+    }
+
+    var rowWidthPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var isDragging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var dragFingerX by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var lastHapticIndex by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+
+    val tabWidthPx = if (rowWidthPx > 0f) rowWidthPx / tabs.size else 0f
+    val activeDragIndex = if (isDragging && tabWidthPx > 0f) {
+        (dragFingerX / tabWidthPx).toInt().coerceIn(0, tabs.lastIndex)
+    } else {
+        selectedIndex
+    }
+
+    val targetPillX = when {
+        tabWidthPx <= 0f -> 0f
+        isDragging -> (dragFingerX - tabWidthPx / 2f).coerceIn(0f, (rowWidthPx - tabWidthPx).coerceAtLeast(0f))
+        selectedIndex >= 0 -> selectedIndex * tabWidthPx
+        else -> 0f
+    }
+
+    val animatedPillX by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = targetPillX,
+        animationSpec = if (isDragging) {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.85f,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessHigh
+            )
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.78f,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+            )
+        },
+        label = "pillX"
+    )
+
+    val pillScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isDragging) 1.08f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.72f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "pillScale"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -735,23 +812,90 @@ private fun CompactBottomBar(
             )
     ) {
         HorizontalDivider(color = colors.subtleDivider, thickness = 0.75.dp)
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .onSizeChanged { rowWidthPx = it.width.toFloat() }
+                .pointerInput(tabs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            dragFingerX = offset.x
+                            if (rowWidthPx > 0f) {
+                                val idx = (offset.x / (rowWidthPx / tabs.size)).toInt().coerceIn(0, tabs.lastIndex)
+                                lastHapticIndex = idx
+                                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            dragFingerX = change.position.x.coerceIn(0f, rowWidthPx)
+                            if (rowWidthPx > 0f) {
+                                val idx = (dragFingerX / (rowWidthPx / tabs.size)).toInt().coerceIn(0, tabs.lastIndex)
+                                if (idx != lastHapticIndex) {
+                                    lastHapticIndex = idx
+                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            lastHapticIndex = -1
+                        },
+                        onDragEnd = {
+                            if (rowWidthPx > 0f) {
+                                val idx = (dragFingerX / (rowWidthPx / tabs.size)).toInt().coerceIn(0, tabs.lastIndex)
+                                onSelect(tabs[idx].target)
+                            }
+                            isDragging = false
+                            lastHapticIndex = -1
+                        }
+                    )
+                }
         ) {
-            BottomTabItem(Icons.Rounded.Home, "Home", selection == NavigationItem.Home) { onSelect(NavigationItem.Home) }
-            BottomTabItem(Icons.Rounded.GridView, "New", selection == NavigationItem.Browse) { onSelect(NavigationItem.Browse) }
-            BottomTabItem(Icons.Rounded.Radio, "Radio", selection == NavigationItem.Radio) { onSelect(NavigationItem.Radio) }
-            BottomTabItem(
-                Icons.Rounded.LibraryMusic,
-                "Library",
-                selection == NavigationItem.Favorites || selection == NavigationItem.RecentlyAdded ||
-                    selection == NavigationItem.Songs || selection == NavigationItem.Albums ||
-                    selection is NavigationItem.Playlist
-            ) { onSelect(NavigationItem.Favorites) }
-            BottomTabItem(Icons.Rounded.Search, "Search", selection == NavigationItem.Search) { onSelect(NavigationItem.Search) }
+            // Sliding interactive Liquid Glass pill behind active / dragged tab
+            if (tabWidthPx > 0f && (selectedIndex >= 0 || isDragging)) {
+                val pillWidthDp = with(density) { (tabWidthPx - 8f).coerceAtLeast(36f).toDp() }
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            androidx.compose.ui.unit.IntOffset((animatedPillX + 4f).toInt(), 0)
+                        }
+                        .width(pillWidthDp)
+                        .height(48.dp)
+                        .graphicsLayer {
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .liquidGlass(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                            fallbackColor = colors.accentSoft,
+                            borderWidth = 1.dp
+                        )
+                        .background(colors.accent.copy(alpha = if (isDragging) 0.16f else 0.11f))
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEachIndexed { idx, tab ->
+                    BottomTabItem(
+                        icon = tab.icon,
+                        label = tab.label,
+                        selected = idx == activeDragIndex,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSelect(tab.target)
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -761,15 +905,24 @@ private fun BottomTabItem(
     icon: ImageVector,
     label: String,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = AlvaTheme.colors
-    val tint = if (selected) colors.accent else colors.secondaryText
+    val tint by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.secondaryText,
+        label = "tabTint"
+    )
     Column(
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = icon,

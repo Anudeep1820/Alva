@@ -57,9 +57,9 @@ fun Modifier.liquidGlass(
     val tintColor = glassTintColor(glass.tint, useDarkBase)
 
     val baseFill = if (useDarkBase) {
-        Color(0xFF1C1C22).copy(alpha = (0.42f + intensity * 0.42f).coerceIn(0.35f, 0.88f))
+        Color(0xFF1C1C22).copy(alpha = (0.72f + intensity * 0.20f).coerceIn(0.68f, 0.94f))
     } else {
-        Color(0xFFF6F7FB).copy(alpha = (0.55f + intensity * 0.34f).coerceIn(0.50f, 0.92f))
+        Color(0xFFF6F7FB).copy(alpha = (0.78f + intensity * 0.16f).coerceIn(0.74f, 0.95f))
     }
 
     val tintOverlayAlpha = when (glass.tint) {
