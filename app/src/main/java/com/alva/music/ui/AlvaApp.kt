@@ -73,6 +73,8 @@ import com.alva.music.data.model.RightPanelTab
 import com.alva.music.data.model.Song
 import com.alva.music.data.update.AppUpdateChecker
 import com.alva.music.data.update.AppUpdateInfo
+import com.alva.music.data.update.InAppUpdateState
+import com.alva.music.data.update.InAppUpdater
 import com.alva.music.data.update.UpdateCheckResult
 import com.alva.music.playback.AlvaHiddenWebHost
 import com.alva.music.ui.components.CompactMiniPlayerBar
@@ -142,6 +144,8 @@ fun AlvaApp(app: AlvaApplication) {
     var rightPanelTab by remember { mutableStateOf(RightPanelTab.LYRICS) }
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var inAppUpdateState by remember { mutableStateOf<InAppUpdateState>(InAppUpdateState.Idle) }
+    var updateDownloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
 
@@ -658,65 +662,180 @@ fun AlvaApp(app: AlvaApplication) {
             )
         }
 
-        // Automatic Update Available popup when a newer GitHub Release exists
+        // Automatic In-App Update popup (downloads right inside Alva with live progress)
         availableUpdate?.let { update ->
+            val currentUpdateState = inAppUpdateState
+            val startDownload: () -> Unit = {
+                updateDownloadJob?.cancel()
+                inAppUpdateState = InAppUpdateState.Downloading(0L, -1L, 0f)
+                updateDownloadJob = scope.launch {
+                    val result = InAppUpdater.downloadApk(
+                        context = context,
+                        okHttpClient = ytm.okHttpClient,
+                        url = update.downloadUrl,
+                        onProgress = { progress -> inAppUpdateState = progress }
+                    )
+                    result.onSuccess { apkFile ->
+                        inAppUpdateState = InAppUpdateState.ReadyToInstall(apkFile)
+                        InAppUpdater.launchInstaller(context, apkFile)
+                    }.onFailure { err ->
+                        inAppUpdateState = InAppUpdateState.Failed(
+                            err.localizedMessage ?: "Could not download update."
+                        )
+                    }
+                }
+            }
+
             AlertDialog(
-                onDismissRequest = { availableUpdate = null },
+                onDismissRequest = {
+                    if (currentUpdateState !is InAppUpdateState.Downloading) {
+                        availableUpdate = null
+                        inAppUpdateState = InAppUpdateState.Idle
+                    }
+                },
                 containerColor = colors.sidebarBackground,
                 title = {
                     Text(
-                        text = "Update Available",
+                        text = when (currentUpdateState) {
+                            is InAppUpdateState.Downloading -> "Updating Alva…"
+                            is InAppUpdateState.ReadyToInstall -> "Update Ready"
+                            is InAppUpdateState.Failed -> "Update Failed"
+                            InAppUpdateState.Idle -> "Update Available"
+                        },
                         color = colors.primaryText,
                         fontWeight = FontWeight.Bold
                     )
                 },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "${update.title}  (v${update.currentVersion} → v${update.latestVersion})",
                             color = colors.accent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (update.releaseNotes.isNotBlank()) {
-                            Text(
-                                text = update.releaseNotes,
-                                color = colors.secondaryText,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
-                            )
-                        } else {
-                            Text(
-                                text = "A newer version of Alva is ready to install.",
-                                color = colors.secondaryText,
-                                fontSize = 13.sp
-                            )
+                        when (currentUpdateState) {
+                            is InAppUpdateState.Idle -> {
+                                Text(
+                                    text = update.releaseNotes.ifBlank { "A newer version of Alva is ready to download inside the app." },
+                                    color = colors.secondaryText,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                            is InAppUpdateState.Downloading -> {
+                                val mbRead = currentUpdateState.bytesRead / (1024f * 1024f)
+                                val statusText = if (currentUpdateState.totalBytes > 0L) {
+                                    val mbTotal = currentUpdateState.totalBytes / (1024f * 1024f)
+                                    val pct = (currentUpdateState.progress * 100).toInt().coerceIn(0, 100)
+                                    "$pct%  •  %.1f / %.1f MB".format(mbRead, mbTotal)
+                                } else {
+                                    "Downloading…  %.1f MB".format(mbRead)
+                                }
+                                Text(
+                                    text = statusText,
+                                    color = colors.primaryText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (currentUpdateState.progress >= 0f) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { currentUpdateState.progress.coerceIn(0f, 1f) },
+                                        color = colors.accent,
+                                        trackColor = colors.subtleDivider,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        color = colors.accent,
+                                        trackColor = colors.subtleDivider,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                            is InAppUpdateState.ReadyToInstall -> {
+                                Text(
+                                    text = "Download complete! Tap Install Update below to finish updating Alva, then open it to use v${update.latestVersion}.",
+                                    color = colors.secondaryText,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                            is InAppUpdateState.Failed -> {
+                                Text(
+                                    text = currentUpdateState.message,
+                                    color = colors.secondaryText,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                val intent = android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(update.downloadUrl)
-                                )
-                                context.startActivity(intent)
+                    when (currentUpdateState) {
+                        is InAppUpdateState.Idle -> {
+                            TextButton(onClick = startDownload) {
+                                Text(text = "Update Now", color = colors.accent, fontWeight = FontWeight.Bold)
                             }
-                            availableUpdate = null
                         }
-                    ) {
-                        Text(
-                            text = "Update Now",
-                            color = colors.accent,
-                            fontWeight = FontWeight.Bold
-                        )
+                        is InAppUpdateState.Downloading -> {
+                            TextButton(
+                                onClick = {
+                                    updateDownloadJob?.cancel()
+                                    inAppUpdateState = InAppUpdateState.Idle
+                                }
+                            ) {
+                                Text(text = "Cancel", color = colors.secondaryText)
+                            }
+                        }
+                        is InAppUpdateState.ReadyToInstall -> {
+                            TextButton(
+                                onClick = {
+                                    InAppUpdater.launchInstaller(context, currentUpdateState.apkFile)
+                                }
+                            ) {
+                                Text(text = "Install Update", color = colors.accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        is InAppUpdateState.Failed -> {
+                            TextButton(onClick = startDownload) {
+                                Text(text = "Retry", color = colors.accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { availableUpdate = null }) {
-                        Text(text = "Later", color = colors.secondaryText)
+                    when (currentUpdateState) {
+                        is InAppUpdateState.Idle,
+                        is InAppUpdateState.ReadyToInstall -> {
+                            TextButton(
+                                onClick = {
+                                    availableUpdate = null
+                                    inAppUpdateState = InAppUpdateState.Idle
+                                }
+                            ) {
+                                Text(text = "Later", color = colors.secondaryText)
+                            }
+                        }
+                        is InAppUpdateState.Failed -> {
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        val intent = android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(update.downloadUrl)
+                                        )
+                                        context.startActivity(intent)
+                                    }
+                                    availableUpdate = null
+                                    inAppUpdateState = InAppUpdateState.Idle
+                                }
+                            ) {
+                                Text(text = "Open Browser", color = colors.secondaryText)
+                            }
+                        }
+                        is InAppUpdateState.Downloading -> Unit
                     }
                 }
             )
